@@ -39,14 +39,17 @@ def load_or_build_timeline(rebuild=False):
 
 
 def warmup_cache(timeline):
-    """Precompile all MathJax formulas and warm up every cue & act so worker shards never invoke Node."""
+    """Precompile all MathJax formulas and warm up every cue start/mid/end so worker shards never invoke Node."""
     render.precompile_all(timeline)
     for s in timeline:
-        # Warm up every cue midpoint plus act boundaries
-        times = [c["start"] + 0.5 * (c["end"] - c["start"]) for c in s["cues"]]
+        # Warm up every cue start/mid/end plus fine-grained fractions so transient animation states are cached
+        times = []
+        for c in s["cues"]:
+            dur = c["end"] - c["start"]
+            times.extend([c["start"] + 0.02, c["start"] + 0.5 * dur, c["end"] - 0.02])
         times.extend(
-            s["start"] + frac * (s["end"] - s["start"])
-            for frac in (0.05, 0.25, 0.48, 0.72, 0.92)
+            s["start"] + (i / 20.0) * (s["end"] - s["start"])
+            for i in range(21)
         )
         for t in times:
             render.frame(s, t)
