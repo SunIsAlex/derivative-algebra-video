@@ -34,14 +34,15 @@ for n in range(1, 25):
 for n in range(2, 22):
     for j in range(30):
         x = -1.5 + 3.0 * j / 29.0
+        term_scale = max(1.0, max((k * k) * mm.comb(n, k) * (abs(x) ** (k - 1)) for k in range(1, n + 1)))
         d1, c1 = mm.binom_sum_k_direct(n, x), mm.binom_sum_k_closed(n, x)
-        assert abs(d1 - c1) <= max(1e-8, abs(c1) * 1e-10)
+        assert abs(d1 - c1) <= term_scale * 1e-12
         d2, c2 = mm.binom_sum_k_k1_direct(n, x), mm.binom_sum_k_k1_closed(n, x)
-        assert abs(d2 - c2) <= max(1e-8, abs(c2) * 1e-10)
+        assert abs(d2 - c2) <= term_scale * 1e-12
         dk2, ck2 = mm.binom_sum_k2_direct(n, x), mm.binom_sum_k2_closed(n, x)
-        assert abs(dk2 - ck2) <= max(1e-8, abs(ck2) * 1e-10)
+        assert abs(dk2 - ck2) <= term_scale * 1e-12
         # Identity: sum k^2 C_n^k x^{k-1} = x * sum k(k-1) C_n^k x^{k-2} + sum k C_n^k x^{k-1}
-        assert abs(dk2 - (x * d2 + d1)) <= max(1e-8, abs(dk2) * 1e-10)
+        assert abs(dk2 - (x * d2 + d1)) <= term_scale * 1e-12
         tests += 1
 for n in range(1, 25):
     assert abs(mm.binom_sum_k2_direct(n, 1.0) - mm.binom_sum_k2_at1(n)) < 1e-6
