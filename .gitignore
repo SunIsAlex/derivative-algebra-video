@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+tex_tools/node_modules/
+build/*
+!build/timeline.json
+!build/audio/
+!build/audio/*.mp3
+*.mp4
+*.srt
+封面.png
+cover.jpg

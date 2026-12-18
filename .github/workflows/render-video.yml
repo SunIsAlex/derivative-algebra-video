@@ -1,0 +1,149 @@
+name: Render Obsidian 3B1B Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Attach final MP4, SRT, and cover to a GitHub Release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Prepare MathJax Cache & Glyph QC
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install system fonts, librsvg, ffmpeg, and Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk librsvg2-bin ffmpeg python3-pil
+          fc-cache -fv
+
+      - name: Install MathJax v3
+        working-directory: tex_tools
+        run: npm install --no-audit --no-fund
+
+      - name: Verify math model & precompile all MathJax formulas
+        run: |
+          python3 math_model.py
+          python3 movie.py --prepare
+
+      - name: Upload compiled tex_cache
+        uses: actions/upload-artifact@v4
+        with:
+          name: tex-cache
+          path: |
+            build/tex_cache
+            build/subcheck.png
+          retention-days: 1
+
+  render-chapter:
+    name: Render Chapter ${{ matrix.chapter }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        chapter: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download compiled tex_cache
+        uses: actions/download-artifact@v4
+        with:
+          name: tex-cache
+          path: build
+
+      - name: Install CJK fonts, ffmpeg, and Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk ffmpeg python3-pil
+          fc-cache -fv
+
+      - name: Render chapter ${{ matrix.chapter }}
+        run: python3 movie.py --chapter ${{ matrix.chapter }}
+
+      - name: Upload chapter MP4 segment
+        uses: actions/upload-artifact@v4
+        with:
+          name: chapter-${{ matrix.chapter }}
+          path: build/part*.mp4
+          retention-days: 1
+
+  merge-and-verify:
+    name: Merge, Verify & Package MP4
+    needs: render-chapter
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download compiled tex_cache
+        uses: actions/download-artifact@v4
+        with:
+          name: tex-cache
+          path: build
+
+      - name: Download all rendered chapters
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chapter-*
+          path: build
+          merge-multiple: true
+
+      - name: Install CJK fonts, ffmpeg, and Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk ffmpeg python3-pil
+          fc-cache -fv
+
+      - name: Merge chapters, mux narration audio & SRT, render cover
+        run: python3 movie.py --merge
+
+      - name: Run numerical & MP4/SRT verification suite
+        run: python3 verify.py
+
+      - name: Extract MP4 verification frames
+        run: |
+          ffmpeg -y -hide_banner -loglevel error -ss 350 -i 求导妙解数学题.mp4 -vframes 1 build/verify_frame_ch05.png
+          ffmpeg -y -hide_banner -loglevel error -ss 790 -i 求导妙解数学题.mp4 -vframes 1 build/verify_frame_ch10.png
+          ls -lh 求导妙解数学题.mp4 求导妙解数学题.srt cover.jpg 封面.png build/verify_frame_*.png
+
+      - name: Upload final video output artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-video-output-${{ github.run_number }}
+          path: |
+            求导妙解数学题.mp4
+            求导妙解数学题.srt
+            cover.jpg
+            封面.png
+            build/verify_frame_ch05.png
+            build/verify_frame_ch10.png
+          retention-days: 14
+
+      - name: Publish GitHub Release (optional)
+        if: ${{ inputs.publish_release == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="render-r${{ github.run_number }}"
+          gh release create "$TAG" \
+            求导妙解数学题.mp4 \
+            求导妙解数学题.srt \
+            cover.jpg \
+            --title "求导妙解数学题 (1080p 24fps - Run #${{ github.run_number }})" \
+            --notes "Obsidian 3Blue1Brown style math teaching video rendered via 10-way GitHub Actions cloud matrix."

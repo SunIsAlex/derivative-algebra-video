@@ -1,0 +1,7 @@
+{
+  "name": "derivative-algebra-tex-tools",
+  "private": true,
+  "dependencies": {
+    "mathjax-full": "^3.2.2"
+  }
+}
